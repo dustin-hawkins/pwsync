@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Connections{% endblock %}
+{% block body %}
+<div class="bar"><h1>Connections</h1>
+  <div>{% for t, cls in types.items() %}<a class="btn" href="/connections/new?type={{ t }}">Add {{ cls.label }}</a> {% endfor %}</div>
+</div>
+<p class="muted">A connection is one account's login. Passwords are encrypted at rest with AES-256-GCM.</p>
+<table>
+<thead><tr><th>Name</th><th>Type</th><th>Account</th><th>Last test</th></tr></thead>
+<tbody>
+{% for c in conns %}
+<tr><td><a href="/connections/{{ c.id }}">{{ c.name }}</a></td><td>{{ types[c.type].label }}</td>
+<td>{{ c.settings.get('username') or c.settings.get('client_id') or '' }}{% if c.settings.get('server') %}<div class="small muted">{{ c.settings.server }}</div>{% endif %}</td>
+<td class="small {{ 'err' if c.status.startswith('FAILED') }}">{{ c.status or 'not tested' }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">None yet.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

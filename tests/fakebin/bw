@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Fake Bitwarden CLI for tests: JSON-file vault in $BITWARDENCLI_APPDATA_DIR."""
+import base64, json, os, sys, uuid
+d = os.environ["BITWARDENCLI_APPDATA_DIR"]; os.makedirs(d, exist_ok=True)
+p = os.path.join(d, "fake.json")
+st = json.load(open(p)) if os.path.exists(p) else {"auth": False, "server": None, "items": [], "folders": []}
+a = [x for x in sys.argv[1:] if x != "--nointeraction"]
+def save(): json.dump(st, open(p, "w"))
+def die(m): print(m, file=sys.stderr); sys.exit(1)
+def body(): return json.loads(base64.b64decode(sys.stdin.read()))
+def need_session():
+    if os.environ.get("BW_SESSION") != "SESSION": die("Vault is locked.")
+c = a[0]; out = ""
+if c == "status":
+    out = {"serverUrl": st["server"], "userEmail": "me@example.com" if st["auth"] else None,
+           "status": ("locked" if st["auth"] else "unauthenticated")}
+elif c == "config":
+    if st["auth"]: die("Logout required before server config update.")
+    st["server"] = a[2]
+elif c == "logout": st["auth"] = False
+elif c == "login":
+    if os.environ.get("BW_CLIENTSECRET") != "secret": die("client_secret is invalid")
+    st["auth"] = True
+elif c == "unlock":
+    if os.environ.get("BW_PASSWORD") != "bwpw": die("Invalid master password.")
+    out = "SESSION"
+elif c in ("sync", "lock"): pass
+elif c == "list":
+    need_session()
+    out = {"items": st["items"], "folders": [{"id": None, "name": "No Folder"}] + st["folders"],
+           "organizations": [{"id": "org1", "name": "Work"}],
+           "collections": [{"id": "col1", "name": "Default"}]}[a[1]]
+elif c == "create":
+    need_session(); o = body(); o["id"] = str(uuid.uuid4())
+    if a[1] == "item": o["revisionDate"] = "2026-01-01T00:00:00.000Z"
+    st["folders" if a[1] == "folder" else "items"].append(o); out = o
+elif c == "edit":
+    need_session(); o = body(); st["items"] = [o if i["id"] == a[2] else i for i in st["items"]]; out = o
+elif c == "delete":
+    need_session(); st["items"] = [i for i in st["items"] if i["id"] != a[2]]
+else: die("unknown " + c)
+save()
+print(out if isinstance(out, str) else json.dumps(out))

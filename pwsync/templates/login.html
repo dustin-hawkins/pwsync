@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<form method="post" action="/login" class="card narrow">
+  <h1>pwsync</h1>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Admin password <input type="password" name="password" autofocus autocomplete="current-password" required></label>
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  <button class="primary">Log in</button>
+</form>
+{% endblock %}

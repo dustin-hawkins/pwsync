@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block head %}{% if busy %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block body %}
+<div class="bar"><h1>Sync jobs</h1>
+  {% if conns %}<a class="btn primary" href="/jobs/new">New job</a>{% else %}<a class="btn primary" href="/connections">Add a connection first</a>{% endif %}
+</div>
+{% if not jobs %}<p class="muted">No jobs yet. A job copies items from connection A to connection B, or keeps both in sync.</p>{% endif %}
+<table>
+<thead><tr><th>Job</th><th>A</th><th></th><th>B</th><th>Schedule</th><th>Last run</th><th></th></tr></thead>
+<tbody>
+{% for j in jobs %}{% set r = last.get(j.id) %}
+<tr class="{{ 'off' if not j.enabled }}">
+  <td><a href="/jobs/{{ j.id }}">{{ j.name }}</a>{% if not j.enabled %} <span class="tag">disabled</span>{% endif %}</td>
+  <td>{{ conns[j.a_conn].name }}{% if j.a_scope.root %}<div class="muted small">/{{ j.a_scope.root }}</div>{% endif %}</td>
+  <td class="dir" title="{{ 'bi-directional' if j.direction == 'bidirectional' else 'one-way' }}">{{ '⇄' if j.direction == 'bidirectional' else '→' }}</td>
+  <td>{{ conns[j.b_conn].name }}{% if j.b_scope.root %}<div class="muted small">/{{ j.b_scope.root }}</div>{% endif %}</td>
+  <td>{{ ('every %d min'|format(j.interval_min)) if j.interval_min else 'manual' }}</td>
+  <td>{% if (j.id, False) in busy or (j.id, True) in busy %}<span class="st running">queued/running</span>
+      {% elif r %}<a href="/runs/{{ r.id }}"><span class="st {{ r.status }}">{{ r.status }}</span></a> <span class="small muted">{{ r.started|ts }}{{ ' (dry)' if r.dry_run }}</span>
+      {% else %}<span class="muted">never</span>{% endif %}</td>
+  <td class="actions">
+    <form method="post" action="/jobs/{{ j.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="dry" value="1"><button>Dry run</button></form>
+    <form method="post" action="/jobs/{{ j.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Run</button></form>
+  </td>
+</tr>
+{% endfor %}
+</tbody></table>
+
+<h2>Recent runs</h2>
+<table>
+<thead><tr><th>#</th><th>Job</th><th>Started</th><th>Status</th><th>Summary</th></tr></thead>
+<tbody>
+{% for r in runs %}
+<tr><td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.job_name or '(deleted)' }}{{ ' · dry run' if r.dry_run }}</td>
+<td>{{ r.started|ts }}</td><td><span class="st {{ r.status }}">{{ r.status }}</span></td><td class="small">{{ r.summary }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No runs yet.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

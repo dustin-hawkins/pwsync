@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% block head %}{% endblock %}
+<title>{% block title %}pwsync{% endblock %} · pwsync</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{% if request.session.get('user') %}
+<header class="top">
+  <a class="brand" href="/">pwsync</a>
+  <nav>
+    <a href="/" class="{{ 'on' if path == '/' }}">Jobs</a>
+    <a href="/connections" class="{{ 'on' if path.startswith('/connections') }}">Connections</a>
+  </nav>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Log out</button></form>
+</header>
+{% endif %}
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

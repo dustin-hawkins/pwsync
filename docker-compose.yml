@@ -1,0 +1,35 @@
+services:
+  pwsync:
+    build: .
+    image: pwsync:latest
+    container_name: pwsync
+    restart: unless-stopped
+    # Bound to localhost: put it behind your reverse proxy / VPN. Never expose it to the internet as-is.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PWSYNC_ADMIN_PASSWORD_FILE: /run/secrets/pwsync_admin_password
+      PWSYNC_SECRET_KEY_FILE: /run/secrets/pwsync_secret_key
+      # PWSYNC_SECURE_COOKIE: "1"          # set when served over HTTPS (reverse proxy)
+      # PWSYNC_TRUSTED_PROXIES: "172.16.0.0/12"
+      TZ: UTC                               # your timezone, for log timestamps
+    secrets:
+      - pwsync_admin_password
+      - pwsync_secret_key
+    volumes:
+      - pwsync-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/pwsync:uid=1000,gid=1000,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  pwsync_admin_password:
+    file: ./secrets/admin_password
+  pwsync_secret_key:
+    file: ./secrets/secret_key
+
+volumes:
+  pwsync-data:

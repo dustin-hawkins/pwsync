@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ run.id }}{% endblock %}
+{% block head %}{% if run.status == 'running' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block body %}
+<div class="bar"><h1>Run #{{ run.id }} · {{ run.job_name or '(deleted job)' }}</h1>
+{% if run.job_id %}<a class="btn" href="/jobs/{{ run.job_id }}">Job</a>{% endif %}</div>
+<p><span class="st {{ run.status }}">{{ run.status }}</span> {{ 'Dry run · ' if run.dry_run }}started {{ run.started|ts }}{% if run.finished %}, took {{ '%.0f'|format(run.finished - run.started) }}s{% endif %}</p>
+{% if run.summary %}<p><b>{{ run.summary }}</b></p>{% endif %}
+<pre class="log">{{ run.log }}</pre>
+<p class="small muted">Legend: <code>+</code> created · <code>~</code> updated · <code>-</code> deleted · <code>=</code> paired existing · <code>!</code> needs attention</p>
+{% endblock %}

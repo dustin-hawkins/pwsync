@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ job.name or 'New job' }}{% endblock %}
+{% macro side(s, label) %}
+{% set sc = job[s + '_scope'] %}
+<fieldset class="side">
+  <legend>{{ label }}</legend>
+  <label>Connection
+    <select name="{{ s }}_conn" class="conn-select" data-side="{{ s }}" required>
+      <option value="">— choose —</option>
+      {% for c in conns %}<option value="{{ c.id }}" data-type="{{ c.type }}" {{ 'selected' if job[s + '_conn'] == c.id }}>{{ c.name }} ({{ types[c.type].label }})</option>{% endfor %}
+    </select>
+  </label>
+  <label>Root folder
+    <input name="{{ s }}_root" value="{{ sc.get('root', '') }}" placeholder="blank = whole vault">
+    <span class="help">Only items under this folder belong to the job; paths below it are mirrored on the other side.</span>
+  </label>
+  <div class="bw-only" data-side="{{ s }}">
+    <label>Organization ID <input name="{{ s }}_org_id" value="{{ sc.get('org_id', '') }}" list="orgs" placeholder="blank = personal vault"></label>
+    <label>Collection ID <input name="{{ s }}_collection_id" value="{{ sc.get('collection_id', '') }}" list="cols"></label>
+  </div>
+</fieldset>
+{% endmacro %}
+{% block body %}
+<h1>{{ job.name or 'New job' }}</h1>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<datalist id="orgs">{% for c in conns %}{% for o in c.meta.get('orgs', []) %}<option value="{{ o.id }}">{{ o.name }} ({{ c.name }})</option>{% endfor %}{% endfor %}</datalist>
+<datalist id="cols">{% for c in conns %}{% for o in c.meta.get('orgs', []) %}{% for col in o.collections %}<option value="{{ col.id }}">{{ o.name }} / {{ col.name }}</option>{% endfor %}{% endfor %}{% endfor %}</datalist>
+
+<form method="post" action="/jobs/save" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if job.id %}<input type="hidden" name="id" value="{{ job.id }}">{% endif %}
+  <div class="row">
+    <label class="grow">Name <input name="name" value="{{ job.name }}" required placeholder="e.g. Personal LastPass → Bitwarden"></label>
+    <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if job.enabled }}> Enabled</label>
+  </div>
+
+  <div class="sides">
+    {{ side('a', 'A · source') }}
+    <div class="direction">
+      <label class="radio"><input type="radio" name="direction" value="a_to_b" {{ 'checked' if job.direction == 'a_to_b' }}> <b>A → B</b><span class="help">one-way: B mirrors A; A is never written</span></label>
+      <label class="radio"><input type="radio" name="direction" value="bidirectional" {{ 'checked' if job.direction == 'bidirectional' }}> <b>A ⇄ B</b><span class="help">bi-directional: changes flow both ways</span></label>
+    </div>
+    {{ side('b', 'B · destination') }}
+  </div>
+
+  {% set o = job.options %}
+  <h2>What to sync</h2>
+  <div class="grid2">
+    <div>
+      <div class="label">Fields <span class="help">(name and type always sync)</span></div>
+      {% for f in all_fields %}<label class="check"><input type="checkbox" name="fields" value="{{ f }}" {{ 'checked' if f in o.fields }}> {{ f }}</label>{% endfor %}
+      <div class="label">Item types</div>
+      {% for t in all_types %}<label class="check"><input type="checkbox" name="types" value="{{ t }}" {{ 'checked' if t in o.types }}> {{ 'secure note' if t == 'note' else t }}</label>{% endfor %}
+    </div>
+    <div>
+      <label>Include folders <textarea name="include_folders" rows="3" placeholder="one per line; blank = all">{{ o.include_folders|join('\n') }}</textarea></label>
+      <label>Exclude folders <textarea name="exclude_folders" rows="3" placeholder="one per line, e.g. Shared-*">{{ o.exclude_folders|join('\n') }}</textarea>
+        <span class="help">Relative to the root folder, case-insensitive. <code>Work</code> = Work and everything under it ·
+          <code>*</code> any characters within one folder name (<code>Shared-*</code>) · <code>?</code> one character ·
+          <code>**</code> any number of folder levels (<code>**/Archive</code>).</span></label>
+    </div>
+  </div>
+
+  <h2>Behaviour</h2>
+  <div class="grid2">
+    <div>
+      <label>Deletes
+        <select name="delete_mode">
+          <option value="none" {{ 'selected' if o.delete_mode == 'none' }}>Don't propagate deletes (safest)</option>
+          <option value="propagate" {{ 'selected' if o.delete_mode == 'propagate' }}>Propagate deletes</option>
+        </select>
+        <span class="help">Bitwarden deletes go to its trash (30 days). Narrowing filters or the root while this is on counts as deleting the items that fall out of scope.</span>
+      </label>
+      <label>Max deletes per run <input type="number" name="max_deletes" min="0" value="{{ o.max_deletes }}">
+        <span class="help">The whole run aborts, unchanged, if it would delete more.</span></label>
+    </div>
+    <div>
+      <label>Conflicts (bi-directional: same item changed on both sides)
+        <select name="conflict">
+          {% for c in conflicts %}<option value="{{ c }}" {{ 'selected' if o.conflict == c }}>{{ {'newest': 'Newest change wins', 'a_wins': 'A wins', 'b_wins': 'B wins', 'skip': 'Skip and report'}[c] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="adopt" value="1" {{ 'checked' if o.adopt }}> Pair items that already exist on both sides
+        <span class="help">(same type + name + username) instead of creating duplicates</span></label>
+      <label>Schedule: every <input type="number" name="interval_min" min="0" value="{{ job.interval_min }}" class="short"> minutes
+        <span class="help">0 = manual only</span></label>
+    </div>
+  </div>
+  <button class="primary">Save job</button>
+</form>
+
+{% if job.id %}
+<div class="card">
+  <div class="bar"><h2>Run</h2>
+    <div class="actions">
+      <form method="post" action="/jobs/{{ job.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="dry" value="1"><button>Dry run</button></form>
+      <form method="post" action="/jobs/{{ job.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Run now</button></form>
+    </div>
+  </div>
+  <p class="small muted">{{ links }} linked item pairs.</p>
+  <table><tbody>
+  {% for r in runs %}<tr><td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td>{{ r.started|ts }}{{ ' · dry run' if r.dry_run }}</td>
+    <td><span class="st {{ r.status }}">{{ r.status }}</span></td><td class="small">{{ r.summary }}</td></tr>
+  {% else %}<tr><td class="muted">No runs yet. Start with a dry run.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+<div class="danger-zone">
+  <form method="post" action="/jobs/{{ job.id }}/reset"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger" data-confirm="Forget all item pairings? The next run re-pairs by name/username (if enabled) and may create duplicates.">Reset pairings</button></form>
+  <form method="post" action="/jobs/{{ job.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger" data-confirm="Delete this job? Items already synced are not touched.">Delete job</button></form>
+</div>
+{% endif %}
+{% endblock %}
